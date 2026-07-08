@@ -1,0 +1,335 @@
+// Prisma Schema for Nestiva (Phase 8 Roommate Matching & Trust Platform)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ──────────────────────────────────────────
+// 1. Auth & Users
+// ──────────────────────────────────────────
+model User {
+  id               String            @id @default(uuid())
+  clerkId          String            @unique
+  email            String            @unique
+  firstName        String?
+  lastName         String?
+  avatar           String?
+  phone            String?
+  isOnboarded      Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deletedAt        DateTime?
+
+  preferences      UserPreferences?
+  journey          RelocationJourney?
+  userRoles        UserRole[]
+  properties       Property[]        @relation("PropertyOwner")
+  bookings         Booking[]
+  notifications    Notification[]
+  roommateProfile  RoommateProfile?
+  sentRequests     RoommateRequest[] @relation("SentRequests")
+  receivedRequests RoommateRequest[] @relation("ReceivedRequests")
+
+  @@map("users")
+}
+
+model UserPreferences {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  primaryPersona  String   @default("SOFTWARE_EMPLOYEE")
+  targetCity      String?
+  monthlyBudget   Float?
+  officeLocation  String?
+  dietPreference  String?
+  lifestyleTags   String[] @default([])
+  updatedAt       DateTime @updatedAt
+
+  @@map("user_preferences")
+}
+
+model Role {
+  id          String           @id @default(uuid())
+  name        String           @unique
+  description String?
+  userRoles   UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  action      String           @unique
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+// ──────────────────────────────────────────
+// 2. Relocation Journey
+// ──────────────────────────────────────────
+model RelocationJourney {
+  id          String        @id @default(uuid())
+  userId      String        @unique
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetCity  String
+  isCompleted Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  steps       JourneyStep[]
+
+  @@map("relocation_journeys")
+}
+
+model JourneyStep {
+  id          String            @id @default(uuid())
+  journeyId   String
+  journey     RelocationJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  stepId      String
+  title       String
+  subtitle    String?
+  order       Int
+  isCompleted Boolean           @default(false)
+  completedAt DateTime?
+
+  @@unique([journeyId, stepId])
+  @@map("journey_steps")
+}
+
+// ──────────────────────────────────────────
+// 3. Location & Companies
+// ──────────────────────────────────────────
+model State {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String   @unique
+  cities    City[]
+
+  @@map("states")
+}
+
+model City {
+  id            String     @id @default(uuid())
+  name          String
+  stateId       String
+  state         State      @relation(fields: [stateId], references: [id])
+  popularArea   String?
+  imageUrl      String?
+  costIndex     Float      @default(1.0)
+  companies     Company[]
+  properties    Property[]
+
+  @@unique([name, stateId])
+  @@map("cities")
+}
+
+model Company {
+  id          String   @id @default(uuid())
+  name        String
+  cityId      String
+  city        City     @relation(fields: [cityId], references: [id])
+  locality    String
+  address     String
+  logoUrl     String?
+  website     String?
+  latitude    Float?
+  longitude   Float?
+  jobs        Job[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("companies")
+}
+
+model Job {
+  id          String   @id @default(uuid())
+  title       String
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id])
+  city        String
+  locality    String
+  salaryMin   Float?
+  salaryMax   Float?
+  type        String   @default("FULL_TIME")
+  experience  String   @default("ENTRY")
+  applyUrl    String?
+  description String
+  createdAt   DateTime @default(now())
+
+  @@map("jobs")
+}
+
+// ──────────────────────────────────────────
+// 4. Accommodation, Bookings & Payments
+// ──────────────────────────────────────────
+model Property {
+  id             String            @id @default(uuid())
+  title          String
+  type           String            @default("PG")
+  gender         String            @default("ANY")
+  price          Float
+  deposit        Float
+  cityId         String
+  city           City              @relation(fields: [cityId], references: [id])
+  locality       String
+  address        String
+  latitude       Float?
+  longitude      Float?
+  rating         Float             @default(4.5)
+  reviewsCount   Int               @default(0)
+  ownerId        String?
+  owner          User?             @relation("PropertyOwner", fields: [ownerId], references: [id])
+  images         PropertyImage[]
+  amenities      PropertyAmenity[]
+  bookings       Booking[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deletedAt      DateTime?
+
+  @@map("properties")
+}
+
+model PropertyImage {
+  id         String   @id @default(uuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  url        String
+  caption    String?
+
+  @@map("property_images")
+}
+
+model Amenity {
+  id         String            @id @default(uuid())
+  name       String            @unique
+  icon       String?
+  properties PropertyAmenity[]
+
+  @@map("amenities")
+}
+
+model PropertyAmenity {
+  propertyId String
+  amenityId  String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  amenity    Amenity  @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, amenityId])
+  @@map("property_amenities")
+}
+
+model Booking {
+  id             String    @id @default(uuid())
+  propertyId     String
+  property       Property  @relation(fields: [propertyId], references: [id])
+  userId         String
+  user           User      @relation(fields: [userId], references: [id])
+  moveInDate     DateTime
+  durationMonths Int       @default(6)
+  rentAmount     Float
+  depositAmount  Float
+  totalAmount    Float
+  status         String    @default("CONFIRMED")
+  invoiceId      String    @default(uuid())
+  payments       Payment[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@map("bookings")
+}
+
+model Payment {
+  id                  String   @id @default(uuid())
+  bookingId           String   @unique
+  booking             Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  stripePaymentIntent String?  @unique
+  stripeSessionId     String?  @unique
+  amount              Float
+  currency            String   @default("INR")
+  status              String   @default("SUCCEEDED")
+  failureReason       String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@map("payments")
+}
+
+// ──────────────────────────────────────────
+// 5. Notifications & Roommates
+// ──────────────────────────────────────────
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
+
+model RoommateProfile {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city          String
+  locality      String
+  monthlyBudget Float
+  age           Int      @default(24)
+  occupation    String   @default("Software Engineer")
+  company       String?  @default("Microsoft")
+  diet          String   @default("Vegetarian")
+  smoking       Boolean  @default(false)
+  drinking      Boolean  @default(false)
+  sleepSchedule String   @default("Early Sleeper")
+  languages     String[] @default(["English", "Hindi"])
+  hobbies       String[] @default(["Coding", "Fitness"])
+  isVerified    Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@map("roommate_profiles")
+}
+
+model RoommateRequest {
+  id          String   @id @default(uuid())
+  senderId    String
+  sender      User     @relation("SentRequests", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId  String
+  receiver    User     @relation("ReceivedRequests", fields: [receiverId], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING")
+  message     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([senderId, receiverId])
+  @@map("roommate_requests")
+}
